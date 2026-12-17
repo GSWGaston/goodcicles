@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import BedtimeWidgetCard from './components/BedtimeWidgetCard';
-import { caffeineCutoff, getNextBedtime, type SleepLog } from './core/cycles';
+import { caffeineCutoff, getNextBedtime, planFromSchedule, type SleepLog } from './core/cycles';
 import { newId, type Profile } from './core/profiles';
 import { fmtTime } from './format';
 import { getIntegrations } from './integrations';
@@ -8,6 +8,8 @@ import Acompanhamento from './screens/Acompanhamento';
 import Acordar from './screens/Acordar';
 import Ajustes from './screens/Ajustes';
 import AntesDeDormir from './screens/AntesDeDormir';
+import Especiais from './screens/Especiais';
+import Familia from './screens/Familia';
 import Calculadora from './screens/Calculadora';
 import Onboarding from './screens/Onboarding';
 import { clearState, defaultState, loadState, saveState, type AppState, type Settings } from './storage';
@@ -18,9 +20,14 @@ const TABS = [
   { id: 'dormir', label: 'Dormir' },
   { id: 'acordar', label: 'Acordar' },
   { id: 'historico', label: 'Histórico' },
+  { id: 'mais', label: 'Mais' },
+] as const;
+const MORE = [
+  { id: 'familia', label: 'Família' },
+  { id: 'especiais', label: 'Situações especiais' },
   { id: 'ajustes', label: 'Ajustes' },
 ] as const;
-type Tab = (typeof TABS)[number]['id'];
+type Tab = (typeof TABS)[number]['id'] | (typeof MORE)[number]['id'];
 
 const { alarms, widget } = getIntegrations();
 
@@ -36,7 +43,8 @@ export default function App() {
   }, [state.settings.theme]);
 
   const profile = state.profiles.find((p) => p.id === state.activeProfileId)!;
-  const plan = state.plans[profile.id];
+  const now = useNow(60_000);
+  const plan = activePlan(state, now);
   const { settings } = state;
 
   // Lembretes de deitar e de cafeína para o próximo horário do plano, e dados do widget.
@@ -66,7 +74,7 @@ export default function App() {
       alarms.cancel('bedtime');
       alarms.cancel('caffeine');
     };
-  }, [plan, profile.name, settings.reminderOn, settings.reminderLeadMin, settings.caffeineReminder, settings.caffeineHours]);
+  }, [plan?.bedtime, profile.name, settings.reminderOn, settings.reminderLeadMin, settings.caffeineReminder, settings.caffeineHours]);
 
   const patchProfile = (patch: Partial<Profile>) =>
     setState((s) => ({
@@ -113,6 +121,54 @@ export default function App() {
     <>
       <main>
         {banners}
+        {state.profiles.length > 1 && (
+          <label className="inline profile-switch">
+            Perfil
+            <select
+              aria-label="Perfil ativo"
+              value={profile.id}
+              onChange={(e) => setState((s) => ({ ...s, activeProfileId: e.target.value }))}
+            >
+              {state.profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {tab === 'mais' && (
+          <nav aria-label="Mais opções" className="more">
+            {MORE.map((m) => (
+              <button key={m.id} className="secondary" onClick={() => setTab(m.id)}>
+                {m.label}
+              </button>
+            ))}
+          </nav>
+        )}
+        {tab === 'familia' && (
+          <Familia
+            profiles={state.profiles}
+            activeProfileId={profile.id}
+            onSwitch={(id) => setState((s) => ({ ...s, activeProfileId: id }))}
+            onAdd={(p) => setState((s) => ({ ...s, profiles: [...s.profiles, p], activeProfileId: p.id }))}
+            onRemove={(id) =>
+              setState((s) => {
+                const profiles = s.profiles.filter((p) => p.id !== id);
+                const { [id]: _removed, ...plans } = s.plans;
+                return {
+                  ...s,
+                  profiles,
+                  plans,
+                  logs: s.logs.filter((l) => l.profileId !== id),
+                  activeProfileId: s.activeProfileId === id ? profiles[0].id : s.activeProfileId,
+                };
+              })
+            }
+            onEdit={() => setTab('ajustes')}
+          />
+        )}
+        {tab === 'especiais' && <Especiais profile={profile} patchProfile={patchProfile} />}
         {tab === 'calc' && (
           <Calculadora
             key={profile.id}
@@ -161,13 +217,25 @@ export default function App() {
       </main>
       <nav className="tabs" aria-label="Seções">
         {TABS.map((t) => (
-          <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+          <button
+            key={t.id}
+            aria-current={tab === t.id || (t.id === 'mais' && MORE.some((m) => m.id === tab)) ? 'page' : undefined}
+            onClick={() => setTab(t.id)}
+          >
             {t.label}
           </button>
         ))}
       </nav>
     </>
   );
+}
+
+/** Plano da noite: o escolhido na calculadora vale enquanto o despertador dele não passou; senão, o da agenda. */
+function activePlan(state: AppState, now: Date) {
+  const profile = state.profiles.find((p) => p.id === state.activeProfileId)!;
+  const manual = state.plans[profile.id];
+  if (manual && Date.parse(manual.wake) > now.getTime()) return manual;
+  return planFromSchedule(profile.schedule, profile, now) ?? manual;
 }
 
 /** Rota /widget: versão compacta, modelo do futuro widget nativo. */
@@ -177,7 +245,7 @@ export function WidgetPage() {
   document.documentElement.dataset.theme = state.settings.theme;
   return (
     <main className="widget-page">
-      <BedtimeWidgetCard plan={state.plans[state.activeProfileId]} now={now} compact />
+      <BedtimeWidgetCard plan={activePlan(state, now)} now={now} compact />
     </main>
   );
 }

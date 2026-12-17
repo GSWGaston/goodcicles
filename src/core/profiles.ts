@@ -23,6 +23,13 @@ export interface Profile {
   chronotype?: Chronotype;
   wakeTime?: string; // horário habitual de acordar, "HH:MM"
   dismissedCycle?: number; // sugestão de ciclo recusada (não mostrar de novo a mesma)
+  schedule?: Schedule;
+}
+
+/** Agenda de turnos: horário de acordar por dia da semana (0 = domingo; '' = sem despertador) e exceções por data. */
+export interface Schedule {
+  weekly: string[];
+  exceptions: { date: string; time: string }[]; // date "AAAA-MM-DD"; time '' = folga
 }
 
 export const CHRONOTYPE_LABEL: Record<Chronotype, string> = {

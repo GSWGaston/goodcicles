@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  planFromSchedule,
+  planFromWake,
   averageSleep,
   needsProfessionalHint,
   nightFromTimes,
@@ -173,6 +175,11 @@ describe('getNextBedtime', () => {
     const r = getNextBedtime(plan, new Date(2026, 0, 1, 23, 30))!;
     expect([r.bedtime.getDate(), r.minutesUntil]).toEqual([2, 1425]);
   });
+  it('plano no futuro vale como está (agenda que pula dias)', () => {
+    const future = { ...plan, bedtime: new Date(2026, 0, 3, 22, 0).toISOString() };
+    const r = getNextBedtime(future, new Date(2026, 0, 1, 10, 0))!;
+    expect([r.bedtime.getDate(), hhmm(r.bedtime)]).toEqual([3, '22:00']);
+  });
   it('sem plano ou plano inválido dá null', () => {
     expect(getNextBedtime(undefined, new Date())).toBeNull();
     expect(getNextBedtime({ ...plan, bedtime: 'x' }, new Date())).toBeNull();
@@ -221,5 +228,29 @@ describe('acompanhamento', () => {
     expect(nightFromTimes('2026-01-10', '07:00', '07:00')).toBeNull();
     expect(nightFromTimes('2026-01-10', '08:00', '07:00')).toBeNull(); // 23 h
     expect(nightFromTimes('', '23:00', '07:00')).toBeNull();
+  });
+});
+
+describe('agenda de turnos', () => {
+  it('plano escolhe a duração mais perto da necessidade do perfil', () => {
+    const wake = new Date(2026, 0, 2, 6, 0);
+    expect(planFromWake(wake, adult).cycles).toBe(5); // 7,5 h, perto de 8 h
+    expect(planFromWake(wake, { ...adult, ageGroup: '6-12' }).cycles).toBe(7); // 10,5 h
+  });
+
+  // 2026-01-01 é quinta-feira (getDay = 4)
+  const weekly = ['', '06:00', '06:00', '06:00', '06:00', '14:00', ''];
+  it('usa o próximo dia com despertador e respeita exceções', () => {
+    const thuNight = new Date(2026, 0, 1, 20, 0);
+    const p = planFromSchedule({ weekly, exceptions: [] }, adult, thuNight)!;
+    expect([new Date(p.wake).getDate(), hhmm(new Date(p.wake))]).toEqual([2, '14:00']); // sexta 14h
+    const folga = planFromSchedule({ weekly, exceptions: [{ date: '2026-01-02', time: '' }] }, adult, thuNight)!;
+    expect(new Date(folga.wake).getDate()).toBe(5); // pula sexta (folga) e o fim de semana
+    const extra = planFromSchedule({ weekly, exceptions: [{ date: '2026-01-02', time: '05:00' }] }, adult, thuNight)!;
+    expect(hhmm(new Date(extra.wake))).toBe('05:00');
+  });
+  it('sem agenda ou agenda vazia dá null', () => {
+    expect(planFromSchedule(undefined, adult, new Date())).toBeNull();
+    expect(planFromSchedule({ weekly: Array(7).fill(''), exceptions: [] }, adult, new Date())).toBeNull();
   });
 });

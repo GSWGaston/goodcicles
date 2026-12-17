@@ -151,3 +151,15 @@ button.chip { min-height: 44px; padding: 0.3rem 0.8rem; border-radius: 999px; ba
 button.chip[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 button.chip.danger { color: var(--danger); border-color: transparent; margin-left: auto; }
 .tabs button { padding: 0.6rem 0.25rem; font-size: 0.9rem; }
+
+.profile-switch { justify-content: flex-end; margin-bottom: 0.5rem; color: var(--muted); }
+.more { display: grid; gap: 0.6rem; margin-top: 1rem; }
+.inline-field { flex-direction: row; align-items: center; justify-content: space-between; margin: 0.4rem 0; }
+.inline-field input { width: 11rem; font-size: 1.2rem !important; }
+.plain { list-style: none; padding: 0; margin: 0.5rem 0; }
+.plain li { align-items: center; }
+h3 { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.trip { width: 100%; border-collapse: collapse; margin: 1rem 0; font-variant-numeric: tabular-nums; }
+.trip th, .trip td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--border); }
+.trip th { color: var(--muted); font-weight: 500; font-size: 0.9rem; }

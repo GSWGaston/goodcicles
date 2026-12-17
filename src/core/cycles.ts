@@ -1,5 +1,5 @@
 // Núcleo de cálculo: funções puras. Sem localStorage, sem relógio, sem DOM: "agora" sempre chega por parâmetro.
-import { CYCLE_LIMITS, LATENCY_LIMITS, SLEEP_HOURS_BY_AGE, type Profile } from './profiles';
+import { CYCLE_LIMITS, LATENCY_LIMITS, SLEEP_HOURS_BY_AGE, type Profile, type Schedule } from './profiles';
 
 const MIN_MS = 60_000;
 const DAY_MS = 24 * 60 * MIN_MS;
@@ -260,15 +260,16 @@ export function jetLagPlan(fromOffsetH: number, toOffsetH: number, usualBedtime:
 }
 
 /**
- * Próximo horário de deitar do plano e quantos minutos faltam. O plano vale toda noite no mesmo horário:
- * se o horário de hoje já passou, devolve o de amanhã. Sem plano: null.
+ * Próximo horário de deitar do plano e quantos minutos faltam. Plano no futuro vale como está; plano que já
+ * passou se repete toda noite no mesmo horário (se o de hoje já passou, devolve o de amanhã). Sem plano: null.
  */
 export function getNextBedtime(plan: Plan | null | undefined, now: Date): { bedtime: Date; minutesUntil: number } | null {
   const planned = plan ? new Date(plan.bedtime) : null;
   if (!planned || Number.isNaN(planned.getTime())) return null;
   const bedtime = new Date(now);
   bedtime.setHours(planned.getHours(), planned.getMinutes(), 0, 0);
-  if (bedtime.getTime() < now.getTime()) bedtime.setDate(bedtime.getDate() + 1);
+  if (planned.getTime() >= now.getTime()) bedtime.setTime(planned.getTime());
+  else if (bedtime.getTime() < now.getTime()) bedtime.setDate(bedtime.getDate() + 1);
   return { bedtime, minutesUntil: Math.ceil((bedtime.getTime() - now.getTime()) / MIN_MS) };
 }
 
@@ -279,4 +280,31 @@ export function getNextBedtime(plan: Plan | null | undefined, now: Date): { bedt
 export function smartAlarmPhase(now: Date, target: Date, windowMin: number): 'wait' | 'window' | 'ring' {
   if (now.getTime() >= target.getTime()) return 'ring';
   return now.getTime() >= target.getTime() - windowMin * MIN_MS ? 'window' : 'wait';
+}
+
+/** "AAAA-MM-DD" no fuso local. */
+export const dateKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Plano para um horário de acordar: a opção de ciclos cuja duração fica mais perto da necessidade do perfil. */
+export function planFromWake(wake: Date, profile: CycleParams): Plan {
+  const { range } = normalizeParams(profile);
+  const needMin = ((range.min + range.max) / 2) * 60;
+  const best = bedtimeOptions(wake, profile).reduce((a, b) =>
+    Math.abs(b.sleepMin - needMin) < Math.abs(a.sleepMin - needMin) ? b : a,
+  );
+  return { bedtime: best.bedtime.toISOString(), wake: wake.toISOString(), cycles: best.cycles };
+}
+
+/** Plano da próxima noite segundo a agenda: o primeiro horário de acordar depois de `now` (até 8 dias). */
+export function planFromSchedule(schedule: Schedule | undefined, profile: CycleParams, now: Date): Plan | null {
+  if (!schedule) return null;
+  for (let i = 0; i <= 8; i++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 12);
+    const exception = schedule.exceptions.find((e) => e.date === dateKey(day));
+    const time = exception ? exception.time : schedule.weekly[day.getDay()];
+    const wake = time ? nextOccurrence(time, day, 12 * 60) : null; // tolerância de 12 h = mesmo dia de `day`
+    if (wake && wake.getTime() > now.getTime()) return planFromWake(wake, profile);
+  }
+  return null;
 }

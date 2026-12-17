@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { bedtimeOptions, caffeineCutoff, nextOccurrence, wakeOptions, type Plan } from '../core/cycles';
+import { bedtimeOptions, caffeineCutoff, napOptions, nextOccurrence, wakeOptions, type Plan } from '../core/cycles';
 import BedtimeWidgetCard from '../components/BedtimeWidgetCard';
 import { CHRONOTYPE_WAKE, type Profile } from '../core/profiles';
 import { fmtDuration, fmtTime } from '../format';
@@ -16,6 +16,7 @@ export default function Calculadora({ profile, plan, caffeineHours, onPlan }: Pr
   const [mode, setMode] = useState<'wake' | 'bed'>('wake');
   const [wakeStr, setWakeStr] = useState(profile.wakeTime ?? CHRONOTYPE_WAKE[profile.chronotype ?? 'intermediario']);
   const [bedStr, setBedStr] = useState(() => fmtTime(new Date()));
+  const [showNap, setShowNap] = useState(false);
 
   const now = useNow();
   const wake = nextOccurrence(wakeStr, now);
@@ -34,6 +35,18 @@ export default function Calculadora({ profile, plan, caffeineHours, onPlan }: Pr
     <section aria-labelledby="calc-title">
       <h1 id="calc-title">Calculadora</h1>
       <BedtimeWidgetCard plan={plan} now={now} />
+      <button className="secondary" aria-expanded={showNap} onClick={() => setShowNap(!showNap)}>
+        Cochilo agora
+      </button>
+      {showNap && (
+        <ul className="options">
+          {napOptions(now, profile.latencyMin, profile.cycleMin).map((n) => (
+            <li key={n.napMin} className="card">
+              <strong>{n.label}</strong> ({n.napMin} min): acorde às <strong>{fmtTime(n.wake)}</strong>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div className="segmented" role="group" aria-label="Modo de cálculo">
         <button aria-pressed={mode === 'wake'} onClick={() => setMode('wake')}>
