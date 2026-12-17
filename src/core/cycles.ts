@@ -1,0 +1,188 @@
+// Núcleo de cálculo: funções puras. Sem localStorage, sem relógio, sem DOM: "agora" sempre chega por parâmetro.
+import { CYCLE_LIMITS, LATENCY_LIMITS, SLEEP_HOURS_BY_AGE, type Profile } from './profiles';
+
+const MIN_MS = 60_000;
+const DAY_MS = 24 * 60 * MIN_MS;
+const DAY_MIN = 24 * 60;
+const CYCLE_COUNTS = [3, 4, 5, 6, 7];
+
+export type CycleParams = Pick<Profile, 'cycleMin' | 'latencyMin' | 'ageGroup'>;
+
+/** Uma noite registrada. start = quando adormeceu, end = quando acordou (ISO 8601). */
+export interface SleepLog {
+  id: string;
+  profileId: string;
+  start: string;
+  end: string;
+  rating?: number; // 1 a 5
+}
+
+export interface BedtimeOption {
+  cycles: number;
+  bedtime: Date;
+  sleepMin: number;
+  recommended: boolean;
+}
+
+export interface WakeOption {
+  cycles: number;
+  wake: Date;
+  sleepMin: number;
+  recommended: boolean;
+}
+
+const clamp = (v: number, lo: number, hi: number, fallback: number) =>
+  Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+/** Aplica os limites (ciclo 70–110, latência 0–60) e resolve a faixa de horas da idade. */
+export function normalizeParams(p: CycleParams) {
+  return {
+    cycleMin: clamp(p.cycleMin, CYCLE_LIMITS.min, CYCLE_LIMITS.max, CYCLE_LIMITS.default),
+    latencyMin: clamp(p.latencyMin, LATENCY_LIMITS.min, LATENCY_LIMITS.max, LATENCY_LIMITS.default),
+    range: SLEEP_HOURS_BY_AGE[p.ageGroup] ?? SLEEP_HOURS_BY_AGE['18-64'],
+  };
+}
+
+const addMin = (d: Date, min: number) => new Date(d.getTime() + min * MIN_MS);
+
+const inRange = (sleepMin: number, range: { min: number; max: number }) =>
+  sleepMin >= range.min * 60 && sleepMin <= range.max * 60;
+
+export function bedtimeOptions(wake: Date, profile: CycleParams): BedtimeOption[] {
+  const { cycleMin, latencyMin, range } = normalizeParams(profile);
+  return CYCLE_COUNTS.map((cycles) => {
+    const sleepMin = cycles * cycleMin;
+    return { cycles, bedtime: addMin(wake, -(sleepMin + latencyMin)), sleepMin, recommended: inRange(sleepMin, range) };
+  });
+}
+
+export function wakeOptions(bedtime: Date, profile: CycleParams): WakeOption[] {
+  const { cycleMin, latencyMin, range } = normalizeParams(profile);
+  return CYCLE_COUNTS.map((cycles) => {
+    const sleepMin = cycles * cycleMin;
+    return { cycles, wake: addMin(bedtime, latencyMin + sleepMin), sleepMin, recommended: inRange(sleepMin, range) };
+  });
+}
+
+/** Minutos dormidos no registro (NaN ou <= 0 se o registro for inválido). */
+export const sleepMinutes = (log: SleepLog) => (Date.parse(log.end) - Date.parse(log.start)) / MIN_MS;
+
+/**
+ * Dívida de sono em minutos: soma de max(0, necessidade - dormido) por dia nos últimos `days` dias até `now`.
+ * Necessidade = média da faixa do perfil. Registros que terminam no mesmo dia são somados (sono dividido).
+ * Dias sem registro não contam (não dá para saber se a pessoa dormiu ou só não anotou).
+ */
+export function sleepDebt(logs: SleepLog[], profile: CycleParams, now: Date, days = 7): number {
+  const { range } = normalizeParams(profile);
+  const needMin = ((range.min + range.max) / 2) * 60;
+  const from = now.getTime() - days * DAY_MS;
+  const perDay = new Map<string, number>();
+  for (const log of logs) {
+    const end = Date.parse(log.end);
+    const min = sleepMinutes(log);
+    if (!(end > from && end <= now.getTime()) || !(min > 0)) continue;
+    const key = new Date(end).toDateString();
+    perDay.set(key, (perDay.get(key) ?? 0) + min);
+  }
+  let debt = 0;
+  for (const slept of perDay.values()) debt += Math.max(0, needMin - slept);
+  return Math.round(debt);
+}
+
+const minuteOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes();
+
+/** Desvio padrão circular, em minutos, de horários do dia (23:50 e 00:10 ficam a 20 min, não a 23 h). */
+function circularSdMin(minutes: number[]): number {
+  let s = 0;
+  let c = 0;
+  for (const m of minutes) {
+    const a = (m / DAY_MIN) * 2 * Math.PI;
+    s += Math.sin(a);
+    c += Math.cos(a);
+  }
+  const r = Math.min(1, Math.hypot(s, c) / minutes.length);
+  return Math.sqrt(-2 * Math.log(r)) * (DAY_MIN / (2 * Math.PI));
+}
+
+/**
+ * Regularidade de 0 a 100, com os 14 registros mais recentes.
+ * Fórmula: para o horário de dormir e o de acordar, dp = desvio padrão circular em minutos;
+ * nota = 100 * max(0, 1 - dp / 120) (cai linearmente até 0 em 120 min). Resultado = média das duas notas.
+ * Menos de 2 registros válidos: null (sem dado suficiente).
+ */
+export function regularityScore(logs: SleepLog[]): number | null {
+  const recent = logs
+    .filter((l) => sleepMinutes(l) > 0)
+    .sort((a, b) => Date.parse(a.end) - Date.parse(b.end))
+    .slice(-14);
+  if (recent.length < 2) return null;
+  const score = (sd: number) => 100 * Math.max(0, 1 - sd / 120);
+  const bed = circularSdMin(recent.map((l) => minuteOfDay(new Date(l.start))));
+  const wake = circularSdMin(recent.map((l) => minuteOfDay(new Date(l.end))));
+  return Math.round((score(bed) + score(wake)) / 2);
+}
+
+/**
+ * Sugere a duração de ciclo que melhor explica as noites bem avaliadas, ou null.
+ * Precisa de >= 10 registros com nota. Para cada candidato (70 a 110, passo 5), "alinhados" são os registros
+ * cuja duração fica a até 10 min de um múltiplo do candidato; vence a maior nota média com >= 3 alinhados.
+ * Empate: fica o candidato mais perto do ciclo atual do perfil.
+ * shortcut: heurística só com duração e nota; trocar pelos estágios reais (sono leve/profundo) quando o SleepDataProvider real existir.
+ */
+export function suggestCycleLength(logs: SleepLog[], profile: CycleParams): number | null {
+  const current = normalizeParams(profile).cycleMin;
+  const rated = logs.filter((l) => typeof l.rating === 'number' && sleepMinutes(l) > 0);
+  if (rated.length < 10) return null;
+  let best: { cycle: number; avg: number } | null = null;
+  for (let cycle = CYCLE_LIMITS.min; cycle <= CYCLE_LIMITS.max; cycle += 5) {
+    const aligned = rated.filter((l) => {
+      const d = sleepMinutes(l);
+      return Math.abs(d - Math.max(1, Math.round(d / cycle)) * cycle) <= 10;
+    });
+    if (aligned.length < 3) continue;
+    const avg = aligned.reduce((sum, l) => sum + l.rating!, 0) / aligned.length;
+    if (!best || avg > best.avg || (avg === best.avg && Math.abs(cycle - current) < Math.abs(best.cycle - current))) {
+      best = { cycle, avg };
+    }
+  }
+  return best?.cycle ?? null;
+}
+
+export const caffeineCutoff = (bedtime: Date, hours = 8) => addMin(bedtime, -hours * 60);
+
+export interface NapOption {
+  napMin: number;
+  label: string;
+  wake: Date;
+}
+
+export function napOptions(now: Date, latencyMin = LATENCY_LIMITS.default, cycleMin = CYCLE_LIMITS.default): NapOption[] {
+  const { cycleMin: cycle, latencyMin: latency } = normalizeParams({ cycleMin, latencyMin, ageGroup: '18-64' });
+  return [
+    { napMin: 20, label: 'Energia rápida', wake: addMin(now, latency + 20) },
+    { napMin: cycle, label: 'Ciclo completo', wake: addMin(now, latency + cycle) },
+  ];
+}
+
+export interface JetLagDay {
+  day: number;
+  /** Deslocamento em relação ao horário habitual: negativo = mais cedo, positivo = mais tarde (no relógio de origem). */
+  shiftMin: number;
+  bedtime: Date;
+}
+
+/**
+ * Plano gradual para o fuso de destino. Dia 1 é a noite de `usualBedtime`; cada dia anda `stepMin` até alinhar.
+ * Vai para o leste (destino adiantado): deita mais cedo. Vai para o oeste: mais tarde. Usa o caminho mais curto (até 12 h).
+ */
+export function jetLagPlan(fromOffsetH: number, toOffsetH: number, usualBedtime: Date, stepMin = 60): JetLagDay[] {
+  let diff = Math.round((toOffsetH - fromOffsetH) * 60);
+  diff = ((diff % DAY_MIN) + DAY_MIN) % DAY_MIN;
+  if (diff > DAY_MIN / 2) diff -= DAY_MIN;
+  const step = Math.max(15, stepMin);
+  const days = Math.ceil(Math.abs(diff) / step);
+  return Array.from({ length: days }, (_, i) => {
+    const shiftMin = -Math.sign(diff) * Math.min((i + 1) * step, Math.abs(diff));
+    return { day: i + 1, shiftMin, bedtime: addMin(usualBedtime, i * DAY_MIN + shiftMin) };
+  });
+}

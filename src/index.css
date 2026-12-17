@@ -1,0 +1,14 @@
+:root {
+  --bg: #0e1024;
+  --surface: #1a1d3a;
+  --text: #e8e9f5;
+  --muted: #9a9cc0;
+  --accent: #7b7ff0;
+  --warm: #f3a85a;
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+body { margin: 0; }
+main { max-width: 32rem; margin: 0 auto; padding: 1rem; }
