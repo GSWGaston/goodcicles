@@ -208,3 +208,25 @@ export function jetLagPlan(fromOffsetH: number, toOffsetH: number, usualBedtime:
     return { day: i + 1, shiftMin, bedtime: addMin(usualBedtime, i * DAY_MIN + shiftMin) };
   });
 }
+
+/**
+ * Próximo horário de deitar do plano e quantos minutos faltam. O plano vale toda noite no mesmo horário:
+ * se o horário de hoje já passou, devolve o de amanhã. Sem plano: null.
+ */
+export function getNextBedtime(plan: Plan | null | undefined, now: Date): { bedtime: Date; minutesUntil: number } | null {
+  const planned = plan ? new Date(plan.bedtime) : null;
+  if (!planned || Number.isNaN(planned.getTime())) return null;
+  const bedtime = new Date(now);
+  bedtime.setHours(planned.getHours(), planned.getMinutes(), 0, 0);
+  if (bedtime.getTime() < now.getTime()) bedtime.setDate(bedtime.getDate() + 1);
+  return { bedtime, minutesUntil: Math.ceil((bedtime.getTime() - now.getTime()) / MIN_MS) };
+}
+
+/**
+ * Despertador inteligente: 'wait' antes da janela, 'window' dentro dela (toca no primeiro sono leve),
+ * 'ring' a partir do horário-alvo. A janela termina no horário-alvo.
+ */
+export function smartAlarmPhase(now: Date, target: Date, windowMin: number): 'wait' | 'window' | 'ring' {
+  if (now.getTime() >= target.getTime()) return 'ring';
+  return now.getTime() >= target.getTime() - windowMin * MIN_MS ? 'window' : 'wait';
+}

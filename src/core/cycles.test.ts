@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   bedtimeOptions,
   caffeineCutoff,
+  getNextBedtime,
+  smartAlarmPhase,
   jetLagPlan,
   napOptions,
   nextOccurrence,
@@ -154,5 +156,30 @@ describe('chronotypeFromAnswers', () => {
     expect(chronotypeFromAnswers([2, 2, 1])).toBe('noturno');
     expect(chronotypeFromAnswers([1, 0, 2])).toBe('intermediario');
     expect(chronotypeFromAnswers([])).toBeUndefined();
+  });
+});
+
+describe('getNextBedtime', () => {
+  const plan = { bedtime: new Date(2025, 5, 1, 23, 15).toISOString(), wake: '', cycles: 5 };
+  it('hoje, se ainda não passou', () => {
+    const r = getNextBedtime(plan, new Date(2026, 0, 1, 21, 0))!;
+    expect([r.bedtime.getDate(), hhmm(r.bedtime), r.minutesUntil]).toEqual([1, '23:15', 135]);
+  });
+  it('amanhã, se já passou', () => {
+    const r = getNextBedtime(plan, new Date(2026, 0, 1, 23, 30))!;
+    expect([r.bedtime.getDate(), r.minutesUntil]).toEqual([2, 1425]);
+  });
+  it('sem plano ou plano inválido dá null', () => {
+    expect(getNextBedtime(undefined, new Date())).toBeNull();
+    expect(getNextBedtime({ ...plan, bedtime: 'x' }, new Date())).toBeNull();
+  });
+});
+
+describe('smartAlarmPhase', () => {
+  const target = new Date(2026, 0, 2, 6, 0);
+  it('espera, janela e toque', () => {
+    expect(smartAlarmPhase(new Date(2026, 0, 2, 5, 29), target, 30)).toBe('wait');
+    expect(smartAlarmPhase(new Date(2026, 0, 2, 5, 30), target, 30)).toBe('window');
+    expect(smartAlarmPhase(target, target, 30)).toBe('ring');
   });
 });

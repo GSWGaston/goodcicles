@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { bedtimeOptions, caffeineCutoff, nextOccurrence, wakeOptions, type Plan } from '../core/cycles';
+import BedtimeWidgetCard from '../components/BedtimeWidgetCard';
 import { CHRONOTYPE_WAKE, type Profile } from '../core/profiles';
 import { fmtDuration, fmtTime } from '../format';
+import { useNow } from '../useNow';
 
 interface Props {
   profile: Profile;
@@ -15,7 +17,7 @@ export default function Calculadora({ profile, plan, caffeineHours, onPlan }: Pr
   const [wakeStr, setWakeStr] = useState(profile.wakeTime ?? CHRONOTYPE_WAKE[profile.chronotype ?? 'intermediario']);
   const [bedStr, setBedStr] = useState(() => fmtTime(new Date()));
 
-  const now = new Date();
+  const now = useNow();
   const wake = nextOccurrence(wakeStr, now);
   const bed = nextOccurrence(bedStr, now, 60);
 
@@ -31,6 +33,7 @@ export default function Calculadora({ profile, plan, caffeineHours, onPlan }: Pr
   return (
     <section aria-labelledby="calc-title">
       <h1 id="calc-title">Calculadora</h1>
+      <BedtimeWidgetCard plan={plan} now={now} />
 
       <div className="segmented" role="group" aria-label="Modo de cálculo">
         <button aria-pressed={mode === 'wake'} onClick={() => setMode('wake')}>

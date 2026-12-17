@@ -99,6 +99,34 @@ export default function Ajustes({ state, profile, patchProfile, patchSettings, o
         <span className="muted small">Quanto tempo você costuma levar entre deitar e adormecer.</span>
       </label>
 
+      <h2>Lembretes e despertador</h2>
+      <label className="field">
+        <span>
+          Lembrete de deitar: <strong>{settings.reminderLeadMin} min</strong> antes
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={120}
+          step={5}
+          value={settings.reminderLeadMin}
+          onChange={(e) => patchSettings({ reminderLeadMin: Number(e.target.value) })}
+        />
+      </label>
+      <label className="field">
+        <span>
+          Janela inteligente do despertador: <strong>{settings.alarmWindowMin} min</strong>
+        </span>
+        <input
+          type="range"
+          min={10}
+          max={60}
+          step={5}
+          value={settings.alarmWindowMin}
+          onChange={(e) => patchSettings({ alarmWindowMin: Number(e.target.value) })}
+        />
+      </label>
+
       <h2>Geral</h2>
       <label className="field">
         <span>

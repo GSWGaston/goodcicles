@@ -4,9 +4,19 @@ import { newProfile, type Profile } from './core/profiles';
 
 const KEY = 'ciclos:v1';
 
+export interface RoutineStep {
+  text: string;
+  min: number;
+}
+
 export interface Settings {
   caffeineHours: number;
+  caffeineReminder: boolean;
   theme: 'dark' | 'light';
+  alarmWindowMin: number;
+  reminderOn: boolean;
+  reminderLeadMin: number;
+  routine: RoutineStep[];
 }
 
 export interface AppState {
@@ -26,7 +36,20 @@ export function defaultState(): AppState {
     activeProfileId: p.id,
     logs: [],
     plans: {},
-    settings: { caffeineHours: 8, theme: 'dark' },
+    settings: {
+      caffeineHours: 8,
+      caffeineReminder: false,
+      theme: 'dark',
+      alarmWindowMin: 30,
+      reminderOn: true,
+      reminderLeadMin: 30,
+      routine: [
+        { text: 'Largar o celular', min: 5 },
+        { text: 'Luz baixa', min: 5 },
+        { text: 'Alongar', min: 5 },
+        { text: 'Respirar devagar', min: 3 },
+      ],
+    },
   };
 }
 
