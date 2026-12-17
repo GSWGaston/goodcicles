@@ -21,6 +21,36 @@ export interface Profile {
   cycleMin: number;
   latencyMin: number;
   chronotype?: Chronotype;
+  wakeTime?: string; // horário habitual de acordar, "HH:MM"
+}
+
+export const CHRONOTYPE_LABEL: Record<Chronotype, string> = {
+  matutino: 'Matutino',
+  intermediario: 'Intermediário',
+  noturno: 'Noturno',
+};
+
+// Horário de acordar sugerido no primeiro cálculo quando a pessoa não informou o seu.
+export const CHRONOTYPE_WAKE: Record<Chronotype, string> = {
+  matutino: '06:00',
+  intermediario: '07:00',
+  noturno: '08:00',
+};
+
+// Questionário simplificado (não é um instrumento validado). Resposta 0 = tendência matutina, 2 = noturna.
+export const CHRONOTYPE_QUIZ = [
+  { q: 'Sem compromissos, a que horas você acordaria?', a: ['Antes das 7h', 'Entre 7h e 9h', 'Depois das 9h'] },
+  { q: 'Sem compromissos, a que horas iria dormir?', a: ['Antes das 22h30', 'Entre 22h30 e 0h30', 'Depois da 0h30'] },
+  { q: 'Em que período você se sente mais disposto?', a: ['Manhã', 'Tarde', 'Noite'] },
+  { q: 'Acordar às 7h para você é…', a: ['Fácil', 'Razoável', 'Muito difícil'] },
+  { q: 'Para uma prova difícil, que horário escolheria?', a: ['8h', '13h', '19h'] },
+];
+
+/** Cronotipo pela média das respostas dadas (0 a 2). Sem respostas: undefined. */
+export function chronotypeFromAnswers(answers: number[]): Chronotype | undefined {
+  if (answers.length === 0) return undefined;
+  const mean = answers.reduce((a, b) => a + b, 0) / answers.length;
+  return mean <= 0.6 ? 'matutino' : mean >= 1.4 ? 'noturno' : 'intermediario';
 }
 
 // Não usa crypto.randomUUID porque ele exige contexto seguro (falha ao testar no celular via IP da rede).

@@ -1,18 +1,33 @@
 // Único ponto de acesso ao localStorage. Pode falhar (modo privado, cota cheia) ou vir vazio/corrompido.
-import type { SleepLog } from './core/cycles';
+import type { Plan, SleepLog } from './core/cycles';
 import { newProfile, type Profile } from './core/profiles';
 
 const KEY = 'ciclos:v1';
 
+export interface Settings {
+  caffeineHours: number;
+  theme: 'dark' | 'light';
+}
+
 export interface AppState {
+  onboarded: boolean;
   profiles: Profile[];
   activeProfileId: string;
   logs: SleepLog[];
+  plans: Record<string, Plan>; // plano da noite por perfil
+  settings: Settings;
 }
 
 export function defaultState(): AppState {
   const p = newProfile();
-  return { profiles: [p], activeProfileId: p.id, logs: [] };
+  return {
+    onboarded: false,
+    profiles: [p],
+    activeProfileId: p.id,
+    logs: [],
+    plans: {},
+    settings: { caffeineHours: 8, theme: 'dark' },
+  };
 }
 
 export function loadState(): AppState {
@@ -24,7 +39,15 @@ export function loadState(): AppState {
     const activeProfileId = data.profiles.some((p) => p.id === data.activeProfileId)
       ? data.activeProfileId!
       : data.profiles[0].id;
-    return { profiles: data.profiles, activeProfileId, logs: Array.isArray(data.logs) ? data.logs : [] };
+    const defaults = defaultState();
+    return {
+      onboarded: data.onboarded === true,
+      profiles: data.profiles,
+      activeProfileId,
+      logs: Array.isArray(data.logs) ? data.logs : [],
+      plans: data.plans && typeof data.plans === 'object' ? data.plans : {},
+      settings: { ...defaults.settings, ...data.settings },
+    };
   } catch {
     return defaultState();
   }

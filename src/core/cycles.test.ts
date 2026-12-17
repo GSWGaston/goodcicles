@@ -4,6 +4,7 @@ import {
   caffeineCutoff,
   jetLagPlan,
   napOptions,
+  nextOccurrence,
   regularityScore,
   sleepDebt,
   suggestCycleLength,
@@ -11,6 +12,7 @@ import {
   type SleepLog,
 } from './cycles';
 import type { CycleParams } from './cycles';
+import { chronotypeFromAnswers } from './profiles';
 
 const adult: CycleParams = { cycleMin: 90, latencyMin: 15, ageGroup: '18-64' };
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -125,5 +127,32 @@ describe('outros', () => {
     expect(jetLagPlan(-3, -3, usual)).toEqual([]);
     expect(jetLagPlan(-3, 9, usual)).toHaveLength(12); // 12 h: não dá a volta
     expect(jetLagPlan(-3, 10, usual)[0].shiftMin).toBe(60); // 13 h a leste = 11 h a oeste
+  });
+});
+
+describe('nextOccurrence', () => {
+  const now = new Date(2026, 0, 1, 23, 20);
+  it('acordar: sempre no futuro', () => {
+    const d = nextOccurrence('06:00', now)!;
+    expect([d.getDate(), hhmm(d)]).toEqual([2, '06:00']);
+    expect(nextOccurrence('23:00', now)!.getDate()).toBe(2);
+  });
+  it('deitar com tolerância: horário recém-passado é hoje', () => {
+    expect(nextOccurrence('23:00', now, 60)!.getDate()).toBe(1);
+    const afterMidnight = new Date(2026, 0, 2, 0, 30);
+    expect(nextOccurrence('23:50', afterMidnight, 60)!.getDate()).toBe(1);
+  });
+  it('formato inválido dá null', () => {
+    expect(nextOccurrence('', now)).toBeNull();
+    expect(nextOccurrence('25:00', now)).toBeNull();
+  });
+});
+
+describe('chronotypeFromAnswers', () => {
+  it('classifica pela média e aceita respostas parciais', () => {
+    expect(chronotypeFromAnswers([0, 0, 1, 0, 0])).toBe('matutino');
+    expect(chronotypeFromAnswers([2, 2, 1])).toBe('noturno');
+    expect(chronotypeFromAnswers([1, 0, 2])).toBe('intermediario');
+    expect(chronotypeFromAnswers([])).toBeUndefined();
   });
 });

@@ -17,6 +17,13 @@ export interface SleepLog {
   rating?: number; // 1 a 5
 }
 
+/** Plano da noite escolhido na calculadora (ISO 8601). bedtime = hora de deitar. */
+export interface Plan {
+  bedtime: string;
+  wake: string;
+  cycles: number;
+}
+
 export interface BedtimeOption {
   cycles: number;
   bedtime: Date;
@@ -44,6 +51,21 @@ export function normalizeParams(p: CycleParams) {
 }
 
 const addMin = (d: Date, min: number) => new Date(d.getTime() + min * MIN_MS);
+
+/**
+ * Converte "HH:MM" na próxima ocorrência a partir de `now`. Com `graceMin`, aceita até esse tanto no passado
+ * (ex.: "deitei às 23:00" digitado às 23:20 é hoje, não amanhã). Formato inválido: null.
+ */
+export function nextOccurrence(hhmm: string, now: Date, graceMin = 0): Date | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  const d = new Date(now);
+  d.setHours(+m[1], +m[2], 0, 0);
+  const grace = graceMin * MIN_MS;
+  if (d.getTime() < now.getTime() - grace) d.setDate(d.getDate() + 1);
+  else if (d.getTime() > now.getTime() + DAY_MS - grace) d.setDate(d.getDate() - 1);
+  return d;
+}
 
 const inRange = (sleepMin: number, range: { min: number; max: number }) =>
   sleepMin >= range.min * 60 && sleepMin <= range.max * 60;
