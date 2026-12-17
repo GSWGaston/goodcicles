@@ -15,6 +15,8 @@ export interface SleepLog {
   start: string;
   end: string;
   rating?: number; // 1 a 5
+  tags?: string[]; // marcadores do diário (café, treino…)
+  sample?: boolean; // veio do SleepDataProvider de exemplo (mock)
 }
 
 /** Plano da noite escolhido na calculadora (ISO 8601). bedtime = hora de deitar. */
@@ -97,18 +99,66 @@ export const sleepMinutes = (log: SleepLog) => (Date.parse(log.end) - Date.parse
 export function sleepDebt(logs: SleepLog[], profile: CycleParams, now: Date, days = 7): number {
   const { range } = normalizeParams(profile);
   const needMin = ((range.min + range.max) / 2) * 60;
+  let debt = 0;
+  for (const { min } of sleepPerDay(logs, now, days)) debt += Math.max(0, needMin - min);
+  return Math.round(debt);
+}
+
+/** Média de minutos dormidos por dia com registro, nos últimos `days` dias. Sem dados: null. */
+export function averageSleep(logs: SleepLog[], now: Date, days = 7): number | null {
+  const perDay = sleepPerDay(logs, now, days);
+  return perDay.length ? Math.round(perDay.reduce((sum, d) => sum + d.min, 0) / perDay.length) : null;
+}
+
+/** Agrupa por dia em que acordou (soma sono dividido) e guarda a pior nota do dia. */
+function sleepPerDay(logs: SleepLog[], now: Date, days: number) {
   const from = now.getTime() - days * DAY_MS;
-  const perDay = new Map<string, number>();
+  const perDay = new Map<string, { min: number; worstRating?: number }>();
   for (const log of logs) {
     const end = Date.parse(log.end);
     const min = sleepMinutes(log);
     if (!(end > from && end <= now.getTime()) || !(min > 0)) continue;
     const key = new Date(end).toDateString();
-    perDay.set(key, (perDay.get(key) ?? 0) + min);
+    const day = perDay.get(key) ?? { min: 0 };
+    day.min += min;
+    if (log.rating != null) day.worstRating = Math.min(day.worstRating ?? 5, log.rating);
+    perDay.set(key, day);
   }
-  let debt = 0;
-  for (const slept of perDay.values()) debt += Math.max(0, needMin - slept);
-  return Math.round(debt);
+  return [...perDay.values()];
+}
+
+/**
+ * true quando o padrão recente é muito ruim: em 7 ou mais dos últimos 14 dias, dormiu 1 h a menos que o mínimo
+ * da faixa ou deu nota 1–2. Serve só para uma sugestão neutra de procurar um profissional, nunca um diagnóstico.
+ */
+export function needsProfessionalHint(logs: SleepLog[], profile: CycleParams, now: Date): boolean {
+  const { range } = normalizeParams(profile);
+  const poor = sleepPerDay(logs, now, 14).filter((d) => d.min < range.min * 60 - 60 || (d.worstRating ?? 5) <= 2);
+  return poor.length >= 7;
+}
+
+/** Nota média das noites com e sem um marcador. Só compara com >= 5 noites avaliadas de cada lado; senão null. */
+export function tagComparison(logs: SleepLog[], tag: string) {
+  const rated = logs.filter((l) => typeof l.rating === 'number');
+  const withTag = rated.filter((l) => l.tags?.includes(tag));
+  const without = rated.filter((l) => !l.tags?.includes(tag));
+  if (withTag.length < 5 || without.length < 5) return null;
+  const avg = (ls: SleepLog[]) => ls.reduce((sum, l) => sum + l.rating!, 0) / ls.length;
+  return { withAvg: avg(withTag), withoutAvg: avg(without), nWith: withTag.length, nWithout: without.length };
+}
+
+/**
+ * Entrada manual: data em que acordou ("AAAA-MM-DD") e horários "HH:MM". Se o horário de dormir for igual ou
+ * depois do de acordar, foi na véspera. Devolve null se algo for inválido ou passar de 18 h (provável erro).
+ */
+export function nightFromTimes(wakeDate: string, sleepAt: string, wakeAt: string): { start: Date; end: Date } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(wakeDate);
+  const noon = m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null;
+  const end = noon && nextOccurrence(wakeAt, noon, 12 * 60);
+  const start = end && nextOccurrence(sleepAt, end, 24 * 60);
+  if (!end || !start) return null;
+  if (start.getTime() >= end.getTime()) start.setDate(start.getDate() - 1);
+  return end.getTime() - start.getTime() <= 18 * 60 * MIN_MS ? { start, end } : null;
 }
 
 const minuteOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes();

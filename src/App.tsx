@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import BedtimeWidgetCard from './components/BedtimeWidgetCard';
-import { caffeineCutoff, getNextBedtime } from './core/cycles';
+import { caffeineCutoff, getNextBedtime, type SleepLog } from './core/cycles';
 import { newId, type Profile } from './core/profiles';
 import { fmtTime } from './format';
 import { getIntegrations } from './integrations';
+import Acompanhamento from './screens/Acompanhamento';
 import Acordar from './screens/Acordar';
 import Ajustes from './screens/Ajustes';
 import AntesDeDormir from './screens/AntesDeDormir';
@@ -16,6 +17,7 @@ const TABS = [
   { id: 'calc', label: 'Calcular' },
   { id: 'dormir', label: 'Dormir' },
   { id: 'acordar', label: 'Acordar' },
+  { id: 'historico', label: 'Histórico' },
   { id: 'ajustes', label: 'Ajustes' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -71,6 +73,7 @@ export default function App() {
       ...s,
       profiles: s.profiles.map((p) => (p.id === s.activeProfileId ? { ...p, ...patch } : p)),
     }));
+  const setLogs = (fn: (all: SleepLog[]) => SleepLog[]) => setState((s) => ({ ...s, logs: fn(s.logs) }));
   const patchSettings = (patch: Partial<Settings>) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
 
   const banners = (
@@ -127,11 +130,19 @@ export default function App() {
             profile={profile}
             settings={settings}
             onRate={({ start, end, rating }) =>
-              setState((s) => ({
-                ...s,
-                logs: [...s.logs, { id: newId(), profileId: s.activeProfileId, start: start.toISOString(), end: end.toISOString(), rating }],
-              }))
+              setLogs((all) => [
+                ...all,
+                { id: newId(), profileId: profile.id, start: start.toISOString(), end: end.toISOString(), rating },
+              ])
             }
+          />
+        )}
+        {tab === 'historico' && (
+          <Acompanhamento
+            profile={profile}
+            logs={state.logs.filter((l) => l.profileId === profile.id)}
+            patchProfile={patchProfile}
+            setLogs={setLogs}
           />
         )}
         {tab === 'ajustes' && (

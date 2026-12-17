@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  averageSleep,
+  needsProfessionalHint,
+  nightFromTimes,
+  tagComparison,
   bedtimeOptions,
   caffeineCutoff,
   getNextBedtime,
@@ -181,5 +185,41 @@ describe('smartAlarmPhase', () => {
     expect(smartAlarmPhase(new Date(2026, 0, 2, 5, 29), target, 30)).toBe('wait');
     expect(smartAlarmPhase(new Date(2026, 0, 2, 5, 30), target, 30)).toBe('window');
     expect(smartAlarmPhase(target, target, 30)).toBe('ring');
+  });
+});
+
+describe('acompanhamento', () => {
+  const now = new Date(2026, 0, 20, 12, 0);
+
+  it('média de sono soma o sono dividido no mesmo dia', () => {
+    expect(averageSleep([], now)).toBeNull();
+    const logs = [log(18, 23, 0, 360), log(19, 13, 0, 60), log(19, 23, 0, 480)];
+    // dia 19: 6 h + soneca de 1 h = 7 h; dia 20: 8 h
+    expect(averageSleep(logs, now)).toBe(450);
+  });
+
+  it('sugestão de profissional só com muitos dias ruins', () => {
+    const bad = Array.from({ length: 7 }, (_, i) => log(i + 6, 23, 0, 300)); // 5 h, adulto precisa de 7
+    expect(needsProfessionalHint(bad, adult, now)).toBe(true);
+    expect(needsProfessionalHint(bad.slice(1), adult, now)).toBe(false);
+    const lowRating = Array.from({ length: 7 }, (_, i) => log(i + 6, 23, 0, 480, 2));
+    expect(needsProfessionalHint(lowRating, adult, now)).toBe(true);
+  });
+
+  it('comparação de marcadores exige 5 noites de cada lado', () => {
+    const withTag = Array.from({ length: 5 }, (_, i) => ({ ...log(i + 1, 23, 0, 450, 2), tags: ['treino'] }));
+    const without = Array.from({ length: 5 }, (_, i) => log(i + 10, 23, 0, 450, 4));
+    expect(tagComparison([...withTag, ...without], 'treino')).toEqual({ withAvg: 2, withoutAvg: 4, nWith: 5, nWithout: 5 });
+    expect(tagComparison([...withTag, ...without.slice(1)], 'treino')).toBeNull();
+  });
+
+  it('entrada manual atravessa a meia-noite e rejeita horários absurdos', () => {
+    const n = nightFromTimes('2026-01-10', '23:30', '06:45')!;
+    expect([n.start.getDate(), hhmm(n.start), n.end.getDate(), hhmm(n.end)]).toEqual([9, '23:30', 10, '06:45']);
+    const after = nightFromTimes('2026-01-10', '00:30', '07:00')!;
+    expect(after.start.getDate()).toBe(10);
+    expect(nightFromTimes('2026-01-10', '07:00', '07:00')).toBeNull();
+    expect(nightFromTimes('2026-01-10', '08:00', '07:00')).toBeNull(); // 23 h
+    expect(nightFromTimes('', '23:00', '07:00')).toBeNull();
   });
 });

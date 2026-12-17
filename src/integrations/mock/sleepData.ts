@@ -2,11 +2,13 @@ import type { SleepDataProvider, SleepSession, SleepStage } from '../types';
 
 const MIN = 60_000;
 
-// Gerador pseudoaleatório com semente fixa: importar duas vezes dá as mesmas noites (evita duplicatas).
+// Gerador pseudoaleatório (mulberry32) com semente fixa: importar duas vezes dá as mesmas noites (evita duplicatas).
 function seeded(seed: number) {
   return () => {
-    seed = (seed * 1664525 + 1013904223) % 2 ** 32;
-    return seed / 2 ** 32;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
 }
 

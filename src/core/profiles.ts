@@ -22,6 +22,7 @@ export interface Profile {
   latencyMin: number;
   chronotype?: Chronotype;
   wakeTime?: string; // horário habitual de acordar, "HH:MM"
+  dismissedCycle?: number; // sugestão de ciclo recusada (não mostrar de novo a mesma)
 }
 
 export const CHRONOTYPE_LABEL: Record<Chronotype, string> = {
